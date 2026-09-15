@@ -1,4 +1,12 @@
 %% Add corpus-based total and epoch frequencies to sign_list
+%
+% Frequency is defined against the whole included corpus: a sign's
+% frequency is its total count divided by the total glyph count of all
+% texts, and its epoch frequency divides by the total glyph count of all
+% texts dated within the epoch. The denominator never depends on which
+% texts happen to contain the sign. Because corpus_data holds one row per
+% (text, sign) pair, text totals repeat across rows and are deduplicated
+% by textID before summing.
 
 clear; clc
 
@@ -19,6 +27,17 @@ corpusMdc = string(corpus_data.MdC);
 
 % Dates
 corpusDate = corpus_data.dateMean;
+
+% One entry per text: total glyph count and mean date. corpus_data has
+% one row per (text, sign), so each text's total repeats across its rows
+% and must be counted once.
+[~, ia] = unique(string(corpus_data.textID), 'stable');
+uniqueTextTotals = corpus_data.textTotal(ia);
+uniqueTextDates  = corpus_data.dateMean(ia);
+
+corpusTotal = sum(uniqueTextTotals, 'omitnan');
+
+fprintf('Corpus: %d texts, %d total glyphs.\n', numel(ia), corpusTotal);
 
 N = height(sign_list);
 
@@ -43,10 +62,12 @@ for i = 1:N
     totalMatches = mdcMatch;
 
     totalCount = sum(corpus_data.count(totalMatches), 'omitnan');
-    totalCorpus = sum(corpus_data.textTotal(totalMatches), 'omitnan');
 
-    if totalCorpus > 0
-        sign_list.frequency(i) = totalCount / totalCorpus;
+    % A sign with no corpus attestations has no estimable frequency. NaN
+    % here, rather than zero, keeps such signs out of the information
+    % measures downstream, which require p > 0.
+    if totalCount > 0 && corpusTotal > 0
+        sign_list.frequency(i) = totalCount / corpusTotal;
     else
         sign_list.frequency(i) = NaN;
     end
@@ -59,9 +80,14 @@ for i = 1:N
     epochMatches = mdcMatch & dateMatch;
 
     epochCount = sum(corpus_data.count(epochMatches), 'omitnan');
-    epochCorpus = sum(corpus_data.textTotal(epochMatches), 'omitnan');
 
-    if epochCorpus > 0
+    % All texts in the epoch window, whether or not they contain the sign
+    epochTexts = uniqueTextDates >= sign_list.epoche_startdatum(i) & ...
+                 uniqueTextDates <= sign_list.epoche_enddatum(i);
+    epochCorpus = sum(uniqueTextTotals(epochTexts), 'omitnan');
+
+    % Same rule per epoch: unattested in the epoch means NaN, not zero
+    if epochCount > 0 && epochCorpus > 0
         sign_list.in_epoch_frequency(i) = epochCount / epochCorpus;
     else
         sign_list.in_epoch_frequency(i) = NaN;

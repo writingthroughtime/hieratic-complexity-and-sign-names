@@ -21,7 +21,8 @@ dateNotAfter = [];
 dateMean = [];
 MdC = {};
 count = [];
-textTotal = [];   % <-- NEW
+textTotal = [];
+textID = {};   % one total per text; the ID lets downstream code deduplicate
 
 row = 0;
 
@@ -62,7 +63,8 @@ for i = 1:length(textIDs)
         MdC{row,1} = glyphKeys{j};
         count(row,1) = glyphs.(glyphKeys{j});
 
-        textTotal(row,1) = total;   % <-- NEW
+        textTotal(row,1) = total;
+        textID{row,1} = textIDs{i};
 
     end
 end
@@ -75,7 +77,8 @@ corpus_data = table( ...
     dateMean, ...
     MdC, ...
     count, ...
-    textTotal ...   % <-- NEW
+    textTotal, ...
+    textID ...
 );
 
 % Save
