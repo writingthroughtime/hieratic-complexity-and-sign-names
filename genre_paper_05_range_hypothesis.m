@@ -200,3 +200,6 @@ function local_save_figure(saveFigures, figureFolder, name, figurePosition)
             'ContentType', 'vector');
     end
 end
+%% Run the next in sequence
+
+genre_paper_06_robustness_checks;
