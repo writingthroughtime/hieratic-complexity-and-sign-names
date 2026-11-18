@@ -21,7 +21,10 @@
 %   model set: 7698 instances, 43 signs
 %   (1) IC ~ slope raw:       r = 0.3936, p = 0.0090
 %       IC ~ slope genre-FE:  r = 0.3863, p = 0.0105 ; slopes corr = 0.9953
-%   (2) unique(genre) = 0.0774  unique(date) = 0.0098  shared = 0.0332
+%   (2) three date treatments (linear / epochs / bins):
+%       unique(genre) = 0.0774 / 0.0680 / 0.0405
+%       unique(date)  = 0.0098 / 0.0115 / 0.0224
+%       shared        = 0.0332 / 0.0426 / 0.0701
 %   (3) Lehre                 -1.238 px/yr (p = 8.5e-10)
 %       Brief                 -0.840 px/yr (p = 0.0245)
 %       Administrativer Text  -0.500 px/yr (p = 0.0424)
@@ -55,7 +58,7 @@ shapeColorSeed = 4;     % rng seed for shapescatter's shuffled colormap; resetti
                         % color in both panels
 slopeViolinSeed  = 7;     % rng seed for the Fig 6 sampling-distribution draws
 nSlopeViolinDraws = 4000; % draws per genre from N(slope, se) for the Fig 6 violins
-varianceFigurePosition = [1 1 20 4.5]*2;   % short: Fig 5 is a single bar
+varianceFigurePosition = [1 1 20 7]*2;   % short: Fig 5 is three stacked bars
 
 %% ---- build the diachronic model set -----------------------------------
 % Same filters as the companion paper (step 01), PLUS the genre labels.
@@ -138,22 +141,44 @@ signMeans = splitapply(@mean, diachronicSet.complexity, signGroup);
 diachronicSet.complexity_sign_centered = ...
     diachronicSet.complexity - signMeans(signGroup);
 
-commonalityTable       = diachronicSet(:, {'complexity_sign_centered', 'date'});
-commonalityTable.genre = categorical(diachronicSet.genre);
+% Date is entered three ways, because the shares depend on how much
+% flexibility each predictor gets. A single linear term captures only
+% steady drift, so temporal structure it misses can be absorbed by the
+% genre dummies and counted as unique to genre. The variants give date
+% (a) one linear term, (b) the four epochs, and (c) as many
+% chronological bins as there are genres, so that in (c) the two
+% predictors spend the same degrees of freedom.
+genreFactor  = categorical(diachronicSet.genre);
+nGenreLevels = numel(categories(genreFactor));
 
-rSquaredDate  = fitlm(commonalityTable, 'complexity_sign_centered ~ date').Rsquared.Ordinary;
-rSquaredGenre = fitlm(commonalityTable, 'complexity_sign_centered ~ genre').Rsquared.Ordinary;
-rSquaredBoth  = fitlm(commonalityTable, 'complexity_sign_centered ~ date + genre').Rsquared.Ordinary;
+binEdges = quantile(diachronicSet.date, (0:nGenreLevels) / nGenreLevels);
+binEdges(1) = -inf; binEdges(end) = inf;
+dateBinned = categorical(discretize(diachronicSet.date, unique(binEdges)));
 
-uniqueGenre = rSquaredBoth - rSquaredDate;
-uniqueDate  = rSquaredBoth - rSquaredGenre;
-sharedPart  = rSquaredDate + rSquaredGenre - rSquaredBoth;
+dateVariants = { diachronicSet.date,                'date linear   ';
+                 categorical(diachronicSet.epoche), 'date as epochs';
+                 dateBinned,                        'date in bins  ' };
+nVariants = size(dateVariants, 1);
 
-fprintf('(2) commonality: unique(genre) = %.4f  unique(date) = %.4f  shared = %.4f\n', ...
-    uniqueGenre, uniqueDate, sharedPart);
-fprintf('    (expected: 0.0774, 0.0098, 0.0332)\n');
-fprintf('    Reading: at any moment genre is the stronger influence; across\n');
-fprintf('    centuries time is the steadier one.\n\n');
+decompositionShares = nan(nVariants, 3);   % [uniqueGenre, shared, uniqueDate]
+fprintf('(2) commonality, three treatments of date:\n');
+for iVariant = 1:nVariants
+    tbl = table(diachronicSet.complexity_sign_centered, ...
+        dateVariants{iVariant, 1}, genreFactor, ...
+        'VariableNames', {'y', 'd', 'genre'});
+    rSquaredDate  = fitlm(tbl, 'y ~ d').Rsquared.Ordinary;
+    rSquaredGenre = fitlm(tbl, 'y ~ genre').Rsquared.Ordinary;
+    rSquaredBoth  = fitlm(tbl, 'y ~ d + genre').Rsquared.Ordinary;
+    decompositionShares(iVariant, :) = [rSquaredBoth - rSquaredDate, ...
+        rSquaredDate + rSquaredGenre - rSquaredBoth, ...
+        rSquaredBoth - rSquaredGenre];
+    fprintf('    %s  unique(genre) = %.4f  shared = %.4f  unique(date) = %.4f\n', ...
+        dateVariants{iVariant, 2}, decompositionShares(iVariant, :));
+end
+fprintf('    (expected: linear 0.0774/0.0332/0.0098, epochs 0.0680/0.0426/0.0115,\n');
+fprintf('     bins 0.0405/0.0701/0.0224)\n');
+fprintf('    Reading: however date enters, genre uniquely explains about twice\n');
+fprintf('    what date does, and the shared portion grows as date gains freedom.\n\n');
 
 %% ---- (3) within-genre diachrony ---------------------------------------
 % Inside each single genre with real time depth: sign fixed effects + date,
@@ -243,28 +268,30 @@ local_save_figure(saveFigures, figureFolder, 'fig3_ic_slope_genre_control', figu
 %% ======================================================================
 figure('Name', 'Fig 5: Variance decomposition'); clf;
 ax = gca;
-segments = [uniqueGenre, sharedPart, uniqueDate] * 100;   % percent
-barHandle = barh(ax, 1, segments, 'stacked');
+% One row per date treatment, first variant (the published one) on top.
+rowPositions = nVariants:-1:1;
+barHandle = barh(ax, rowPositions, decompositionShares * 100, 'stacked');
 if exist('iris', 'file')
-    segmentColors = iris(numel(segments));
+    segmentColors = iris(3);
 else
-    segmentColors = jet(numel(segments));
+    segmentColors = jet(3);
 end
-for iSegment = 1:numel(segments)
+for iSegment = 1:3
     barHandle(iSegment).FaceColor = segmentColors(iSegment, :);
 	barHandle(iSegment).FaceAlpha = 0.8;
 end
 
-% Fit the axes to the bar exactly: no vertical whitespace above or below.
+% Fit the axes to the bars exactly: no whitespace above or below.
 barHalfHeight = barHandle(1).BarWidth / 2;
-ylim(ax, [1 - barHalfHeight, 1 + barHalfHeight]);
+ylim(ax, [1 - barHalfHeight, nVariants + barHalfHeight]);
 
 legend(ax, {'genre alone', 'shared (confounded)', 'date alone'}, ...
     'Location', 'southoutside', 'Orientation', 'horizontal', ...
     'FontName', 'Times New Roman');
 xlabel(ax, 'Share of within-sign complexity variance (%)', ...
     'FontName', 'Times New Roman');
-set(ax, 'YTick', []);
+set(ax, 'YTick', 1:nVariants, 'YTickLabel', ...
+    {sprintf('Date in %d bins', nGenreLevels), 'Date as epochs', 'Date linear'});
 title(ax, 'What moves a sign''s complexity around its own mean?', ...
     'FontName', 'Times New Roman');
 grid(ax, 'on');
