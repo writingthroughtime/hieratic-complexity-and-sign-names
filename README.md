@@ -5,7 +5,7 @@ complexity change across the history of Egyptian hieratic script.
 
 This repository accompanies the paper:
 
-> Casey, C. (in preparation). "What Did Scribes Remember?"
+> Casey, C. and Sober, B. (2026). "What Did Scribes Remember? Information, Complexity, and Iconicity in the Evolution of Hieratic" in *Lingua Aegyptia*
 
 Repository: https://github.com/writingthroughtime/hieratic-complexity-and-sign-names
 
