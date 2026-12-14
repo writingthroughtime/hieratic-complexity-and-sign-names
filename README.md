@@ -11,6 +11,8 @@ Repository: https://github.com/writingthroughtime/hieratic-complexity-and-sign-n
 
 Interactive figures: https://writingthroughtime.github.io/hieratic-complexity-and-sign-names/
 
+Publisher website: https://www.widmaier-verlag.de/index.php?content=issue&isbn=978-3-943955-74-3
+
 ---
 
 ## Overview
